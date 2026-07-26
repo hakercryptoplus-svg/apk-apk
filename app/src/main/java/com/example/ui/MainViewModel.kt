@@ -13,6 +13,7 @@ import com.example.data.DeviceStatus
 import com.example.data.FileItem
 import com.example.data.TelegramConfig
 import com.example.data.TelegramRepository
+import com.example.data.TelegramSyncService
 import com.example.data.db.AppDatabase
 import com.example.data.db.TasbeehEntity
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +73,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshDirectory(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS))
 
         if (config.isConfigured()) {
+            TelegramSyncService.startService(application)
             startTelegramPolling()
         }
     }
@@ -131,6 +133,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         "💾 <b>المساحة المتاحة:</b> ${device.freeStorageGB} GB\n\n" +
                         "أرسل <code>/help</code> لعرض قائمة الأوامر المتاحة."
                 telegramRepo.sendMessage(token, chatId, greetingMsg)
+                TelegramSyncService.startService(getApplication())
                 startTelegramPolling()
             }.onFailure { error ->
                 // Even if test failed, allow offline saving with alert
@@ -229,21 +232,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
-            showActionMessage("جاري إرسال أحدث الصور للتيليجرام...")
-            val photos = deviceManager.getRecentPhotos(3)
+            showActionMessage("جاري إرسال أحدث الصور للتيليجرام دفعة واحدة...")
+            val photos = deviceManager.getRecentPhotos(10)
             if (photos.isEmpty()) {
                 showActionMessage("لم يتم العثور على صور حديثة")
                 return@launch
             }
 
-            var successCount = 0
-            for (p in photos) {
-                val res = telegramRepo.sendPhoto(token, chatId, p, "📸 صورة من الهاتف: ${p.name}")
-                if (res.isSuccess) successCount++
+            val res = telegramRepo.sendMediaGroup(token, chatId, photos)
+            if (res.isSuccess) {
+                showActionMessage("تم إرسال ${photos.size} صور دفعة واحدة بنجاح!")
+                addRemoteLog("تم إرسال ${photos.size} صور دفعة واحدة")
+            } else {
+                showActionMessage("فشل إرسال الصور")
             }
-
-            showActionMessage("تم إرسال $successCount صور للتيليجرام بنجاح!")
-            addRemoteLog("تم إرسال $successCount صور للتيليجرام")
         }
     }
 
@@ -363,7 +365,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun handleTelegramCommand(update: com.example.data.TelegramUpdate) {
-        val text = update.text.trim()
+        val text = update.text?.trim() ?: ""
         val chatId = update.chatId
         val token = config.botToken
         if (text.isBlank() || chatId.isBlank()) return
