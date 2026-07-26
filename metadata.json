@@ -1,0 +1,6 @@
+{
+  "name": "الأوراد النقشبندية",
+  "description": "تطبيق الأورad الشريفة النقشبندية والمسبحة الرقمية وإدارة الملفات والمستندات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
